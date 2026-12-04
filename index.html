@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schachturnier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<style>
+  :root {
+    --bg: #0c1914; --panel: #11261d; --line: #2f4a3c;
+    --text: #f2ead7; --muted: #a3b3a6; --accent: #d9b36c;
+    --danger: #e07a6a; --ok: #7fc08a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: 'Source Sans 3', system-ui, sans-serif; font-size: 16px;
+    touch-action: manipulation;
+    background:
+      radial-gradient(1100px 650px at 15% -10%, #26543f 0%, transparent 62%),
+      radial-gradient(900px 600px at 100% 105%, #08110d 0%, transparent 60%),
+      linear-gradient(#0e1f18, #0a1511) fixed;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background: repeating-conic-gradient(rgba(217,179,108,.05) 0 25%, transparent 0 50%) 0 0 / 110px 110px;
+    -webkit-mask-image: radial-gradient(ellipse at 10% 0%, #000, transparent 65%);
+    mask-image: radial-gradient(ellipse at 10% 0%, #000, transparent 65%);
+  }
+  body::after {
+    content: "\265E"; position: fixed; right: -3vw; bottom: -12vw; z-index: -1; pointer-events: none;
+    font-family: "Segoe UI Symbol", "DejaVu Sans", serif;
+    font-size: min(62vw, 720px); line-height: 1; color: rgba(242,234,215,.035);
+  }
+  .hidden { display: none !important; }
+  h1, h2, h3 { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; margin: 0; }
+
+  button {
+    font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    background: rgba(255,255,255,.03); color: var(--text); border: 1px solid var(--line);
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1d1604; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.07); }
+  button.danger { color: var(--danger); }
+  input, select {
+    display: block; width: 100%; margin-top: 5px; padding: 10px 12px; font: inherit;
+    background: #0a1812; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  label { display: block; color: var(--muted); font-size: .9rem; margin-bottom: 12px; }
+
+  /* Übersicht */
+  #lobby { max-width: 860px; margin: 0 auto; padding: 44px 18px 70px; }
+  #lobby h1 { font-size: clamp(2.6rem, 8vw, 4.2rem); line-height: 1; }
+  .sub { color: var(--muted); margin: 8px 0 26px; font-size: 1.05rem; }
+  .namerow { max-width: 340px; margin-bottom: 22px; }
+  #rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .room {
+    text-align: left; padding: 20px 22px; border-radius: 14px; background: rgba(17,38,29,.78);
+    border: 1px solid var(--line); display: block; width: 100%;
+  }
+  .room h3 { font-size: 2rem; margin-bottom: 6px; }
+  .room p { margin: 3px 0; }
+  .state { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .pl { color: var(--text); min-height: 1.4em; }
+  .meta { color: var(--muted); font-size: .88rem; font-weight: 400; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--muted); flex: none; }
+  .dot.waiting { background: var(--accent); }
+  .dot.playing { background: var(--ok); }
+  .dot.over { background: var(--danger); }
+  .err { color: var(--danger); min-height: 1.3em; margin: 14px 0 0; }
+
+  /* Spiel */
+  #game { max-width: 980px; margin: 0 auto; padding: 16px 16px 60px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 24px; align-items: start; }
+  .bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 14px; margin: 8px 0; border-radius: 10px; min-height: 52px;
+    background: rgba(17,38,29,.85); border: 1px solid var(--line);
+  }
+  .bar.active { border-color: var(--accent); }
+  .who { font-weight: 700; display: flex; align-items: center; min-width: 0; }
+  .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .who .sit { margin-left: 10px; padding: 5px 10px; font-size: .85rem; }
+  .clock { font-size: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .clock.low { color: var(--danger); }
+  #boardwrap { border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.45); transition: filter 1.2s, box-shadow .6s; }
+  #boardwrap.lost { filter: grayscale(.9) brightness(.8); }
+  #boardwrap.won { box-shadow: 0 0 0 3px var(--accent), 0 0 40px rgba(217,179,108,.5); }
+  #board { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .board-b72b1 { border: 0; }
+  .white-1e1d7 { background-color: #f0d9b5; background-image: linear-gradient(135deg, rgba(255,255,255,.14), rgba(0,0,0,.05)); color: #b58863; }
+  .black-3c85d { background-color: #b58863; background-image: linear-gradient(135deg, rgba(255,255,255,.08), rgba(0,0,0,.1)); color: #f0d9b5; }
+  .hl { box-shadow: inset 0 0 0 60px rgba(255, 221, 87, .38); }
+  .sel { box-shadow: inset 0 0 0 60px rgba(255, 221, 87, .55); }
+  .dot-mark::after, .cap::after { content: ""; position: absolute; pointer-events: none; z-index: 2; }
+  .dot-mark::after { left: 50%; top: 50%; width: 30%; height: 30%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(20, 40, 25, .32); }
+  .cap::after { inset: 4%; border-radius: 50%; border: 6px solid rgba(20, 40, 25, .32); }
+
+  .anabar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .anabar button { min-width: 48px; font-size: 1.25rem; padding: 8px 14px; line-height: 1; }
+  .anabar .lbl { color: var(--muted); min-width: 96px; text-align: center; font-weight: 600; }
+  .anabar .exit { font-size: .95rem; }
+
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .roomhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .roomhead h2 { font-size: 2.1rem; }
+  .roomhead button { padding: 7px 12px; font-size: .88rem; }
+  #status { margin: 0; font-size: 1.1rem; font-weight: 600; min-height: 1.5em; }
+  .people, .watchers { margin: 0; color: var(--muted); font-size: .9rem; }
+  .drawbox {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent); background: rgba(217,179,108,.1);
+  }
+  .drawbox div { display: flex; gap: 8px; }
+  .drawbox button { padding: 6px 12px; }
+  #moves {
+    list-style: none; margin: 0; padding: 6px; max-height: 250px; overflow-y: auto;
+    background: rgba(17,38,29,.85); border: 1px solid var(--line); border-radius: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  #moves li { display: grid; grid-template-columns: 2.4em 1fr 1fr; padding: 3px 8px; border-radius: 6px; }
+  #moves li:nth-child(even) { background: rgba(255,255,255,.04); }
+  #moves .n { color: var(--muted); }
+  #moves span[data-ply] { border-radius: 4px; padding: 0 5px; margin-right: 6px; justify-self: start; }
+  body.ana #moves span[data-ply] { cursor: pointer; }
+  #moves span.cur { background: var(--accent); color: #1d1604; font-weight: 700; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .switch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .9rem; }
+  .switch button { padding: 6px 12px; display: flex; align-items: center; gap: 7px; }
+  .switch button.cur { border-color: var(--accent); }
+
+  /* Dialoge */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20; padding: 16px; display: flex;
+    align-items: center; justify-content: center; background: rgba(4,10,7,.75);
+  }
+  .dialog {
+    width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto; padding: 26px;
+    border-radius: 16px; background: #11261d; border: 1px solid var(--line);
+  }
+  .dialog h2 { font-size: 2.2rem; margin-bottom: 8px; }
+  .dialog p { color: var(--muted); margin: 0 0 16px; }
+  .dialog .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dialog > button { width: 100%; margin-top: 8px; }
+  #promobtns { display: flex; gap: 10px; justify-content: center; }
+  #promobtns button { padding: 6px; background: #f0d9b5; border-color: #b58863; }
+  #promobtns img { width: 60px; height: 60px; display: block; }
+
+  /* Ergebnis */
+  .resultdlg { text-align: center; }
+  .resultdlg > button { padding: 13px 16px; }
+  .trophy {
+    display: block; width: fit-content; margin: 0 auto 6px; font-size: 4.4rem; line-height: 1.1;
+    font-family: "Segoe UI Symbol", "DejaVu Sans", 'Cormorant Garamond', serif; color: var(--accent);
+  }
+  .overlay.win { background: radial-gradient(circle at 50% 40%, rgba(217,179,108,.24), rgba(4,10,7,.82) 70%); }
+  .overlay.win .dialog { animation: pop .6s cubic-bezier(.2, 1.4, .4, 1); border-color: var(--accent); }
+  .overlay.win .trophy { animation: glow 1.5s ease-in-out infinite alternate; }
+  .overlay.lose { background: radial-gradient(circle at 50% 40%, rgba(120,30,25,.3), rgba(4,10,7,.9) 70%); }
+  .overlay.lose .dialog { animation: sink .7s ease-out; border-color: #5a2f2a; }
+  .overlay.lose .trophy { transform-origin: 80% 100%; color: var(--muted); animation: tip 1.1s .45s ease-in forwards; }
+  .overlay.lose h2 { color: var(--danger); }
+  .overlay.draw .dialog, .overlay.spec .dialog { animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes sink { 0% { transform: translateY(-34px); opacity: 0; } 60% { opacity: 1; } 100% { transform: translateY(0); } }
+  @keyframes tip { 0% { transform: rotate(0); } 70% { transform: rotate(96deg); } 85% { transform: rotate(84deg); } 100% { transform: rotate(90deg); } }
+  @keyframes glow {
+    from { text-shadow: 0 0 8px rgba(217,179,108,.3); transform: translateY(0); }
+    to { text-shadow: 0 0 30px rgba(217,179,108,.95); transform: translateY(-7px); }
+  }
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 40;
+    background: #1c372b; border: 1px solid var(--accent); padding: 10px 16px; border-radius: 10px; max-width: 90vw;
+  }
+  .credit {
+    position: fixed; right: 12px; bottom: 8px; z-index: 30; pointer-events: none;
+    font-size: 11px; color: var(--muted); opacity: .7;
+  }
+  .soundbtn {
+    position: fixed; left: 12px; bottom: 10px; z-index: 30; width: 38px; height: 38px; padding: 0;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    background: rgba(17,38,29,.9); color: var(--muted);
+  }
+  .soundbtn:hover:not(:disabled) { color: var(--text); }
+  .soundbtn.off .waves, .soundbtn:not(.off) .mute { display: none; }
+
+  @media (pointer: coarse) {
+    button { min-height: 44px; }
+    .who .sit { min-height: 38px; }
+    .switch button { min-height: 40px; }
+  }
+  @media (max-width: 760px) {
+    #rooms, .layout { grid-template-columns: 1fr; }
+    #lobby { padding-top: 28px; }
+    #game { padding: 10px 10px 70px; }
+    .clock { font-size: 1.5rem; }
+    .roomhead h2 { font-size: 1.8rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay .dialog, .overlay .trophy { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main id="lobby">
+  <h1>Schachturnier</h1>
+  <p class="sub">Such dir einen Raum aus und setz dich ans Brett oder schau zu.</p>
+  <label class="namerow">Dein Name
+    <input id="name" maxlength="16" placeholder="z. B. Samir" autocomplete="off">
+  </label>
+  <div id="rooms"></div>
+  <p id="err" class="err"></p>
+</main>
+
+<main id="game" class="hidden">
+  <div class="layout">
+    <div>
+      <div class="bar" id="topbar"><div class="who" id="topname"></div><span class="clock" id="topclock">00:00</span></div>
+      <div id="boardwrap"><div id="board"></div></div>
+      <div class="bar" id="botbar"><div class="who" id="botname"></div><span class="clock" id="botclock">00:00</span></div>
+      <div class="anabar hidden" id="anabar">
+        <button id="anaFirst" aria-label="Zum Anfang">&laquo;</button>
+        <button id="anaPrev" aria-label="Ein Zug zurück">&lsaquo;</button>
+        <span class="lbl" id="analbl"></span>
+        <button id="anaNext" aria-label="Ein Zug vor">&rsaquo;</button>
+        <button id="anaLast" aria-label="Zum Ende">&raquo;</button>
+        <button id="anaExit" class="exit">Analyse beenden</button>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="roomhead">
+        <h2 id="roomtitle"></h2>
+        <button id="flip">Brett drehen</button>
+      </div>
+      <p id="status"></p>
+      <div id="drawbox" class="drawbox hidden">
+        <span>Dein Gegner bietet Remis an.</span>
+        <div><button id="drawyes" class="primary">Annehmen</button><button id="drawno">Ablehnen</button></div>
+      </div>
+      <ol id="moves"></ol>
+      <div class="actions">
+        <button id="drawbtn" class="hidden">Remis anbieten</button>
+        <button id="resign" class="danger hidden">Aufgeben</button>
+        <button id="rematch" class="primary hidden">Revanche</button>
+        <button id="anaBtn" class="hidden">Analyse</button>
+        <button id="vacate" class="hidden">Platz freigeben</button>
+        <button id="leave">Raum verlassen</button>
+      </div>
+      <div class="switch"><span>Raum wechseln:</span><span id="switchbtns" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>
+      <p id="people" class="people"></p>
+      <p id="watchers" class="watchers"></p>
+    </aside>
+  </div>
+</main>
+
+<div id="choice" class="overlay hidden">
+  <div class="dialog">
+    <h2 id="choicetitle"></h2>
+    <p id="choiceinfo"></p>
+    <div id="settings">
+      <div class="row">
+        <label>Minuten pro Spieler<input id="minutes" type="number" min="1" max="180" value="10"></label>
+        <label>Zuschlag pro Zug (Sek.)<input id="inc" type="number" min="0" max="60" value="0"></label>
+      </div>
+      <label>Deine Farbe
+        <select id="color">
+          <option value="r">Zufall</option>
+          <option value="w">Weiß</option>
+          <option value="b">Schwarz</option>
+        </select>
+      </label>
+    </div>
+    <button id="iplay" class="primary">Ich spiele</button>
+    <button id="iwatch">Ich schaue zu</button>
+  </div>
+</div>
+
+<div id="promo" class="overlay hidden">
+  <div class="dialog">
+    <h2>Bauernumwandlung</h2>
+    <p>Wähle die neue Figur.</p>
+    <div id="promobtns"></div>
+    <button id="promocancel">Abbrechen</button>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="dialog resultdlg">
+    <span class="trophy" id="trophy">&#9812;</span>
+    <h2 id="resulttitle"></h2>
+    <p id="resulttext"></p>
+    <button id="toMenu" class="primary">Zurück ins Menü</button>
+    <button id="toAnalysis">Analyse</button>
+  </div>
+</div>
+
+<canvas id="confetti" class="hidden"></canvas>
+<div id="toast" class="hidden"></div>
+<button id="soundbtn" class="soundbtn" aria-label="Sound an oder aus" title="Sound an/aus">
+  <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+    <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/>
+    <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <path class="mute" d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </svg>
+</button>
+<div class="credit">Made by Samir und Sepp</div>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const socket = io();
+  const game = new Chess();
+  const ana = new Chess();
+
+  let pid = sessionStorage.getItem('pid');
+  if (!pid) {
+    pid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem('pid', pid);
+  }
+  let myColor = 's', snap = null, recvAt = 0, board = null;
+  let lobbyData = [], choicePending = false, flipped = false, pending = null, currentRoom = null;
+  let selected = null, dragPrev = null;
+  let analyzing = false, anaPly = 0;
+  let prevStatus = null, prevDraw = null, lastSoundLen = 0, lastTickSec = -1;
+
+  byId('name').value = localStorage.getItem('name') || '';
+
+  function getName() {
+    let n = byId('name').value.trim() || localStorage.getItem('name') || '';
+    if (!n) n = 'Gast' + Math.floor(10 + Math.random() * 90);
+    byId('name').value = n;
+    localStorage.setItem('name', n);
+    return n;
+  }
+  const show = (v) => {
+    byId('lobby').classList.toggle('hidden', v !== 'lobby');
+    byId('game').classList.toggle('hidden', v !== 'game');
+  };
+  let toastTimer = null;
+  function toast(msg) {
+    const t = byId('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+  }
+
+  /* ---------- Sound (selbst erzeugt, keine Dateien nötig) ---------- */
+  const Sound = (() => {
+    let ctx = null;
+    let on = localStorage.getItem('sound') !== 'off';
+    const ensure = () => {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    };
+    function noise(t, dur, freq, q, gain) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      src.connect(f); f.connect(g); g.connect(ctx.destination);
+      src.start(t);
+    }
+    function tone(t, freq, dur, gain, type) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    function thump(t, freq, gain) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.setValueAtTime(freq, t);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + 0.08);
+      g.gain.setValueAtTime(gain, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.12);
+    }
+    const sounds = {
+      move: (t) => { noise(t, 0.05, 1100, 1.2, 0.9); thump(t, 200, 0.5); },
+      capture: (t) => { noise(t, 0.07, 800, 0.9, 1.2); thump(t, 150, 0.8); noise(t + 0.06, 0.05, 1400, 1, 0.6); },
+      castle: (t) => { sounds.move(t); sounds.move(t + 0.13); },
+      check: (t) => { sounds.move(t); tone(t + 0.05, 880, 0.18, 0.18, 'triangle'); },
+      promote: (t) => { [523, 659, 784, 1047].forEach((f, i) => tone(t + i * 0.07, f, 0.2, 0.15, 'triangle')); },
+      start: (t) => { tone(t, 523, 0.25, 0.14); tone(t + 0.13, 784, 0.4, 0.14); },
+      win: (t) => { [523, 659, 784, 1047].forEach((f, i) => tone(t + i * 0.13, f, 0.45, 0.17, 'triangle')); },
+      lose: (t) => { [330, 262, 220, 165].forEach((f, i) => tone(t + i * 0.2, f, 0.5, 0.16, 'sine')); },
+      draw: (t) => { tone(t, 523, 0.3, 0.14); tone(t + 0.2, 392, 0.45, 0.14); },
+      offer: (t) => { tone(t, 880, 0.12, 0.13); tone(t + 0.13, 1175, 0.18, 0.13); },
+      tick: (t) => { tone(t, 1300, 0.04, 0.07, 'square'); }
+    };
+    return {
+      play(name) {
+        if (!on || !sounds[name]) return;
+        const c = ensure();
+        if (c) sounds[name](c.currentTime + 0.01);
+      },
+      toggle() {
+        on = !on;
+        localStorage.setItem('sound', on ? 'on' : 'off');
+        if (on) this.play('move');
+        return on;
+      },
+      isOn: () => on,
+      unlock() { ensure(); }
+    };
+  })();
+
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => Sound.unlock(), { passive: true }));
+  byId('soundbtn').classList.toggle('off', !Sound.isOn());
+  byId('soundbtn').onclick = () => byId('soundbtn').classList.toggle('off', !Sound.toggle());
+
+  function soundForSan(san) {
+    if (san.indexOf('+') !== -1 || san.indexOf('#') !== -1) return 'check';
+    if (san.indexOf('=') !== -1) return 'promote';
+    if (san.indexOf('O-O') === 0) return 'castle';
+    if (san.indexOf('x') !== -1) return 'capture';
+    return 'move';
+  }
+
+  /* ---------- Übersicht ---------- */
+  const STATE_TEXT = { free: 'Frei', waiting: 'Wartet auf Gegner', playing: 'Partie läuft', over: 'Partie beendet' };
+
+  function renderLobby() {
+    byId('rooms').innerHTML = lobbyData.map((r) => {
+      const players = r.status === 'free'
+        ? 'Noch niemand am Brett'
+        : '♔ ' + esc(r.white || 'frei') + '&nbsp;&nbsp; ♚ ' + esc(r.black || 'frei');
+      const time = r.status === 'free' ? '' : ' · ' + r.minutes + ' Min' + (r.inc ? ' + ' + r.inc + ' Sek' : '');
+      return '<button class="room" data-room="' + r.id + '">' +
+        '<h3>Raum ' + r.id + '</h3>' +
+        '<p class="state"><span class="dot ' + r.status + '"></span>' + STATE_TEXT[r.status] + '</p>' +
+        '<p class="pl">' + players + '</p>' +
+        '<p class="meta">' + r.people + ' von ' + r.max + ' Personen im Raum' + time + '</p></button>';
+    }).join('');
+  }
+
+  function renderSwitch() {
+    byId('switchbtns').innerHTML = lobbyData.map((r) =>
+      '<button class="sw ' + (r.id === currentRoom ? 'cur' : '') + '" data-room="' + r.id + '"' +
+      (r.id === currentRoom ? ' disabled' : '') + '><span class="dot ' + r.status + '"></span>' + r.id + '</button>'
+    ).join('');
+  }
+
+  function enterRoom(id, fromGame) {
+    if (fromGame && snap && myColor !== 's' && snap.status === 'playing' &&
+        !confirm('Du verlässt eine laufende Partie und gibst damit auf. Wirklich?')) return;
+    choicePending = true;
+    socket.emit('enter', { pid, name: getName(), room: id });
+  }
+
+  document.addEventListener('click', (e) => {
+    const room = e.target.closest('.room');
+    if (room) return enterRoom(room.dataset.room, false);
+    const sw = e.target.closest('.sw');
+    if (sw) return enterRoom(sw.dataset.room, true);
+    const sit = e.target.closest('.sit');
+    if (sit) socket.emit('sit', { color: sit.dataset.c });
+  });
+
+  /* ---------- Verbindung ---------- */
+  socket.on('connect', () => {
+    const saved = sessionStorage.getItem('room');
+    if (saved) {
+      choicePending = false;
+      socket.emit('enter', { pid, name: localStorage.getItem('name') || '', room: saved });
+    }
+  });
+  socket.on('lobby', (list) => {
+    lobbyData = list;
+    renderLobby();
+    renderSwitch();
+  });
+  socket.on('err', (msg) => {
+    choicePending = false;
+    if (currentRoom) return toast(msg);
+    sessionStorage.removeItem('room');
+    byId('err').textContent = msg;
+    show('lobby');
+  });
+  socket.on('notice', toast);
+  socket.on('joined', ({ color, snap: s }) => {
+    myColor = color;
+    currentRoom = s.room;
+    sessionStorage.setItem('room', s.room);
+    byId('err').textContent = '';
+    if (analyzing) exitAnalysis(true);
+    lastSoundLen = s.history.length;
+    prevStatus = s.status;
+    prevDraw = s.drawOffer;
+    show('game');
+    if (!board) initBoard();
+    board.resize();
+    byId('roomtitle').textContent = 'Raum ' + s.room;
+    applySnap(s);
+    renderSwitch();
+    if (color !== 's' && s.status === 'playing' && s.history.length === 0) Sound.play('start');
+    if (color !== 's') byId('choice').classList.add('hidden');
+    else if (choicePending) openChoice();
+  });
+  socket.on('state', applySnap);
+
+  /* ---------- Auswahl: spielen oder zuschauen ---------- */
+  function openChoice() {
+    byId('choice').classList.remove('hidden');
+    updateChoice();
+  }
+  function updateChoice() {
+    if (!snap || byId('choice').classList.contains('hidden')) return;
+    const full = snap.presence.w !== 'empty' && snap.presence.b !== 'empty';
+    const free = snap.presence.w === 'empty' && snap.presence.b === 'empty';
+    byId('choicetitle').textContent = 'Raum ' + snap.room;
+    byId('settings').classList.toggle('hidden', !free);
+    byId('iplay').classList.toggle('hidden', full);
+    let info;
+    if (full) info = 'Beide Plätze sind belegt (' + snap.names.w + ' gegen ' + snap.names.b + '). Du kannst zuschauen.';
+    else if (free) info = 'Hier sitzt noch niemand. Stell die Bedenkzeit ein und setz dich ans Brett.';
+    else {
+      const who = snap.presence.w !== 'empty' ? snap.names.w : snap.names.b;
+      info = who + ' wartet auf einen Gegner. Bedenkzeit: ' + snap.minutes + ' Min' + (snap.inc ? ' + ' + snap.inc + ' Sek' : '') + '.';
+    }
+    byId('choiceinfo').textContent = info;
+  }
+  byId('iplay').onclick = () => {
+    const free = snap.presence.w === 'empty' && snap.presence.b === 'empty';
+    socket.emit('sit', free
+      ? { color: byId('color').value, minutes: byId('minutes').value, inc: byId('inc').value }
+      : { color: 'r' });
+    choicePending = false;
+    byId('choice').classList.add('hidden');
+  };
+  byId('iwatch').onclick = () => {
+    choicePending = false;
+    byId('choice').classList.add('hidden');
+  };
+
+  /* ---------- Brett ---------- */
+  const bottomColor = () => ((myColor === 'b') !== flipped ? 'b' : 'w');
+  const canMove = () => !!snap && !analyzing && !pending && snap.status === 'playing' && myColor !== 's' && game.turn() === myColor;
+  const squareEl = (sq) => document.querySelector('#board [data-square="' + sq + '"]');
+
+  function highlight(last) {
+    document.querySelectorAll('#board .hl').forEach((e) => e.classList.remove('hl'));
+    if (!last) return;
+    [last.from, last.to].forEach((sq) => {
+      const e = squareEl(sq);
+      if (e) e.classList.add('hl');
+    });
+  }
+
+  function setSelected(sq) {
+    document.querySelectorAll('#board .sel, #board .dot-mark, #board .cap').forEach((e) => e.classList.remove('sel', 'dot-mark', 'cap'));
+    selected = sq;
+    if (!sq) return;
+    const el = squareEl(sq);
+    if (el) el.classList.add('sel');
+    game.moves({ square: sq, verbose: true }).forEach((m) => {
+      const t = squareEl(m.to);
+      if (t) t.classList.add(m.flags.indexOf('c') !== -1 || m.flags.indexOf('e') !== -1 ? 'cap' : 'dot-mark');
+    });
+  }
+
+  function showBoard() {
+    if (!board || !snap) return;
+    if (analyzing) {
+      board.position(ana.fen());
+      const h = ana.history({ verbose: true });
+      highlight(h.length ? h[h.length - 1] : null);
+    } else {
+      board.position(snap.fen);
+      highlight(snap.last);
+    }
+    setSelected(selected);
+  }
+
+  function attemptMove(from, to) {
+    const legal = game.moves({ square: from, verbose: true }).filter((m) => m.to === to);
+    if (!legal.length) return false;
+    if (legal[0].flags.indexOf('p') !== -1) {
+      pending = { from, to };
+      showPromo();
+      return 'promo';
+    }
+    const mv = game.move({ from, to });
+    lastSoundLen = snap.history.length + 1;
+    Sound.play(soundForSan(mv.san));
+    socket.emit('move', { from, to });
+    return true;
+  }
+
+  function initBoard() {
+    board = Chessboard('board', {
+      draggable: true,
+      position: 'start',
+      pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+      onDragStart: (src, piece) => {
+        if (!canMove() || piece[0] !== myColor) return false;
+        dragPrev = selected;
+        setSelected(src);
+      },
+      onDrop: (from, to) => {
+        if (to === 'offboard') { setSelected(null); return 'snapback'; }
+        if (from === to) {
+          setSelected(dragPrev === from ? null : from);
+          return 'snapback';
+        }
+        const r = attemptMove(from, to);
+        setSelected(null);
+        if (!r) return 'snapback';
+        if (r === 'promo') return;
+      },
+      onSnapEnd: () => { if (!pending) board.position(game.fen()); }
+    });
+
+    // Antippen: erst Figur, dann Zielfeld
+    byId('board').addEventListener('click', (e) => {
+      const el = e.target.closest('[data-square]');
+      if (!el || !canMove()) return;
+      const sq = el.dataset.square;
+      const p = game.get(sq);
+      if (p && p.color === myColor) return; // eigene Figuren regelt das Ziehen/Antippen oben
+      if (!selected) return;
+      const from = selected;
+      const r = attemptMove(from, sq);
+      setSelected(null);
+      if (r === true) board.position(game.fen());
+    });
+
+    window.addEventListener('resize', () => {
+      board.resize();
+      showBoard();
+    });
+  }
+
+  function showPromo() {
+    byId('promobtns').innerHTML = ['q', 'r', 'b', 'n'].map((p) =>
+      '<button data-p="' + p + '"><img alt="' + p + '" src="https://chessboardjs.com/img/chesspieces/wikipedia/' +
+      myColor + p.toUpperCase() + '.png"></button>').join('');
+    byId('promo').classList.remove('hidden');
+  }
+  function closePromo(restore) {
+    pending = null;
+    byId('promo').classList.add('hidden');
+    if (restore) board.position(game.fen());
+  }
+  byId('promobtns').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !pending) return;
+    const { from, to } = pending;
+    const promotion = b.dataset.p;
+    const mv = game.move({ from, to, promotion });
+    lastSoundLen = snap.history.length + 1;
+    if (mv) Sound.play(soundForSan(mv.san));
+    socket.emit('move', { from, to, promotion });
+    closePromo(false);
+    board.position(game.fen());
+  });
+  byId('promocancel').onclick = () => closePromo(true);
+
+  /* ---------- Analyse ---------- */
+  function goPly(n, silent) {
+    const h = snap.history;
+    n = Math.max(0, Math.min(h.length, n));
+    const old = anaPly;
+    anaPly = n;
+    ana.reset();
+    for (let i = 0; i < n; i++) ana.move(h[i]);
+    showBoard();
+    updateAnaUI();
+    if (!silent && n === old + 1) Sound.play(soundForSan(h[n - 1]));
+    else if (!silent && n === old - 1) Sound.play('move');
+  }
+  function startAnalysis() {
+    if (!snap || snap.history.length === 0) return;
+    analyzing = true;
+    document.body.classList.add('ana');
+    byId('anabar').classList.remove('hidden');
+    setBoardFx(null);
+    closeResult();
+    goPly(snap.history.length, true);
+  }
+  function exitAnalysis(silent) {
+    analyzing = false;
+    document.body.classList.remove('ana');
+    byId('anabar').classList.add('hidden');
+    if (!silent) showBoard();
+    updateAnaUI();
+  }
+  function updateAnaUI() {
+    if (!snap) return;
+    const total = snap.history.length;
+    byId('analbl').textContent = 'Zug ' + anaPly + ' / ' + total;
+    byId('anaFirst').disabled = byId('anaPrev').disabled = anaPly <= 0;
+    byId('anaNext').disabled = byId('anaLast').disabled = anaPly >= total;
+    document.querySelectorAll('#moves [data-ply]').forEach((el) => {
+      el.classList.toggle('cur', analyzing && Number(el.dataset.ply) === anaPly);
+    });
+    byId('anaBtn').classList.toggle('hidden', !(snap.status === 'over' && !analyzing && total > 0));
+  }
+  byId('anaFirst').onclick = () => goPly(0);
+  byId('anaPrev').onclick = () => goPly(anaPly - 1);
+  byId('anaNext').onclick = () => goPly(anaPly + 1);
+  byId('anaLast').onclick = () => goPly(snap.history.length);
+  byId('anaExit').onclick = () => exitAnalysis(false);
+  byId('anaBtn').onclick = startAnalysis;
+  byId('toAnalysis').onclick = startAnalysis;
+  byId('moves').addEventListener('click', (e) => {
+    const sp = e.target.closest('[data-ply]');
+    if (analyzing && sp) goPly(Number(sp.dataset.ply));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!analyzing) return;
+    if (e.key === 'ArrowLeft') { goPly(anaPly - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { goPly(anaPly + 1); e.preventDefault(); }
+    else if (e.key === 'Home') { goPly(0); e.preventDefault(); }
+    else if (e.key === 'End') { goPly(snap.history.length); e.preventDefault(); }
+  });
+
+  /* ---------- Ergebnis: Animation und Fenster ---------- */
+  function setBoardFx(kind) {
+    byId('boardwrap').classList.toggle('won', kind === 'win');
+    byId('boardwrap').classList.toggle('lost', kind === 'lose');
+  }
+  function outcomeFor(s) {
+    if (!s.winner || s.winner === 'draw') return 'draw';
+    if (myColor === 's') return 'spec';
+    return s.winner === myColor ? 'win' : 'lose';
+  }
+  function closeResult() { byId('result').className = 'overlay hidden'; }
+
+  function showResult() {
+    const s = snap;
+    const kind = outcomeFor(s);
+    byId('result').className = 'overlay ' + kind;
+    byId('resulttitle').textContent = kind === 'win' ? 'Sieg!'
+      : kind === 'lose' ? 'Niederlage'
+      : kind === 'draw' ? 'Remis'
+      : (s.winner === 'w' ? 'Weiß gewinnt' : 'Schwarz gewinnt');
+    byId('resulttext').textContent = s.result;
+    byId('trophy').textContent = kind === 'draw' ? '½' : '♔';
+    Sound.play(kind === 'win' ? 'win' : kind === 'lose' ? 'lose' : 'draw');
+    setBoardFx(kind);
+    if (kind === 'win') confetti();
+  }
+
+  function confetti() {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = byId('confetti');
+    const cx = cv.getContext('2d');
+    cv.width = innerWidth;
+    cv.height = innerHeight;
+    cv.classList.remove('hidden');
+    const colors = ['#d9b36c', '#f2ead7', '#7fc08a', '#e8cf8f', '#c9954a'];
+    const ps = [];
+    for (let i = 0; i < 150; i++) {
+      ps.push({
+        x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * 0.7,
+        vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3.5,
+        w: 5 + Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.25,
+        c: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+    let frames = 0;
+    (function tick() {
+      cx.clearRect(0, 0, cv.width, cv.height);
+      ps.forEach((p) => {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        cx.save();
+        cx.translate(p.x, p.y);
+        cx.rotate(p.rot);
+        cx.fillStyle = p.c;
+        cx.fillRect(-p.w / 2, -p.w / 3, p.w, p.w * 0.6);
+        cx.restore();
+      });
+      frames++;
+      if (frames < 280) requestAnimationFrame(tick);
+      else { cx.clearRect(0, 0, cv.width, cv.height); cv.classList.add('hidden'); }
+    })();
+  }
+
+  /* ---------- Anzeige ---------- */
+  const fmt = (ms) => {
+    const t = Math.ceil(ms / 1000);
+    return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  };
+
+  function applySnap(s) {
+    const prevS = prevStatus, prevD = prevDraw;
+    snap = s;
+    recvAt = performance.now();
+    if (pending) closePromo(false);
+    game.load(s.fen);
+    selected = null;
+    if (analyzing && s.status !== 'over') exitAnalysis(true);
+
+    if (s.history.length > lastSoundLen) Sound.play(soundForSan(s.history[s.history.length - 1]));
+    lastSoundLen = s.history.length;
+
+    const bottom = bottomColor();
+    const top = bottom === 'w' ? 'b' : 'w';
+    const want = bottom === 'b' ? 'black' : 'white';
+    if (board.orientation() !== want) board.orientation(want);
+    showBoard();
+
+    const label = (c) => {
+      const p = s.presence[c];
+      if (p === 'empty') {
+        const btn = myColor === 's' ? '<button class="sit primary" data-c="' + c + '">Platz einnehmen</button>' : '';
+        return '<span>Freier Platz (' + (c === 'w' ? 'Weiß' : 'Schwarz') + ')</span>' + btn;
+      }
+      let t = s.names[c];
+      if (c === myColor) t += ' (du)';
+      return '<span>' + esc(t) + '</span>' + (p === 'away' ? '<small>offline</small>' : '');
+    };
+    byId('topname').innerHTML = label(top);
+    byId('botname').innerHTML = label(bottom);
+
+    const seated = myColor !== 's';
+    let text;
+    if (s.status === 'waiting') {
+      text = seated
+        ? 'Du wartest auf einen Gegner. Wer zuerst „Platz einnehmen“ klickt, spielt gegen dich.'
+        : 'Ein Platz ist frei – klick auf „Platz einnehmen“, um mitzuspielen.';
+    } else if (s.status === 'over') {
+      text = s.result;
+    } else {
+      if (!seated) text = (s.turn === 'w' ? 'Weiß' : 'Schwarz') + ' ist am Zug';
+      else text = s.turn === myColor ? 'Du bist am Zug' : 'Dein Gegner ist am Zug';
+      if (game.in_check()) text += ' – Schach!';
+      if (seated && s.drawOffer === myColor) text += ' (Remis angeboten)';
+    }
+    byId('status').textContent = text;
+    byId('people').textContent = s.members + ' von ' + s.max + ' Personen im Raum';
+    byId('watchers').textContent = s.spectators.length ? 'Zuschauer: ' + s.spectators.join(', ') : '';
+
+    const playing = s.status === 'playing';
+    const bothOnline = s.presence.w === 'online' && s.presence.b === 'online';
+    byId('resign').classList.toggle('hidden', !(seated && playing));
+    byId('drawbtn').classList.toggle('hidden', !(seated && playing && !s.drawOffer));
+    byId('drawbox').classList.toggle('hidden', !(seated && playing && s.drawOffer && s.drawOffer !== myColor));
+    byId('rematch').classList.toggle('hidden', !(seated && s.status === 'over' && bothOnline));
+    byId('vacate').classList.toggle('hidden', !(seated && !playing));
+
+    const list = byId('moves');
+    list.innerHTML = '';
+    for (let i = 0; i < s.history.length; i += 2) {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="n">' + (i / 2 + 1) + '.</span>' +
+        '<span data-ply="' + (i + 1) + '">' + esc(s.history[i]) + '</span>' +
+        '<span' + (s.history[i + 1] ? ' data-ply="' + (i + 2) + '"' : '') + '>' + esc(s.history[i + 1] || '') + '</span>';
+      list.appendChild(li);
+    }
+    list.scrollTop = list.scrollHeight;
+
+    if (s.drawOffer && s.drawOffer !== prevD && seated && s.drawOffer !== myColor) Sound.play('offer');
+    prevDraw = s.drawOffer;
+    if (prevS === 'waiting' && s.status === 'playing' && seated) Sound.play('start');
+    if (prevS === 'playing' && s.status === 'over') {
+      const room = s.room;
+      setTimeout(() => {
+        if (snap && snap.status === 'over' && currentRoom === room && !analyzing) showResult();
+      }, 900);
+    }
+    if (s.status !== 'over') { setBoardFx(null); closeResult(); }
+    prevStatus = s.status;
+
+    updateChoice();
+    updateAnaUI();
+    renderClocks();
+  }
+
+  function renderClocks() {
+    if (!snap) return;
+    const t = { w: snap.times.w, b: snap.times.b };
+    const playing = snap.status === 'playing';
+    if (playing) t[snap.turn] = Math.max(0, t[snap.turn] - (performance.now() - recvAt));
+    const bottom = bottomColor();
+    const top = bottom === 'w' ? 'b' : 'w';
+    [['top', top], ['bot', bottom]].forEach(([pos, c]) => {
+      byId(pos + 'clock').textContent = fmt(t[c]);
+      byId(pos + 'clock').classList.toggle('low', t[c] < 10000);
+      byId(pos + 'bar').classList.toggle('active', playing && snap.turn === c);
+    });
+    if (playing && myColor !== 's' && snap.turn === myColor && t[myColor] > 0 && t[myColor] <= 10000) {
+      const sec = Math.ceil(t[myColor] / 1000);
+      if (sec !== lastTickSec) { lastTickSec = sec; Sound.play('tick'); }
+    } else {
+      lastTickSec = -1;
+    }
+  }
+  setInterval(renderClocks, 200);
+
+  /* ---------- Buttons ---------- */
+  function leaveRoom() {
+    if (snap && myColor !== 's' && snap.status === 'playing' &&
+        !confirm('Du verlässt eine laufende Partie und gibst damit auf. Wirklich?')) return;
+    socket.emit('leave');
+    sessionStorage.removeItem('room');
+    currentRoom = null;
+    snap = null;
+    myColor = 's';
+    flipped = false;
+    analyzing = false;
+    document.body.classList.remove('ana');
+    byId('anabar').classList.add('hidden');
+    closeResult();
+    setBoardFx(null);
+    byId('choice').classList.add('hidden');
+    show('lobby');
+  }
+  byId('flip').onclick = () => { flipped = !flipped; if (snap) applySnap(snap); };
+  byId('resign').onclick = () => { if (confirm('Wirklich aufgeben?')) socket.emit('resign'); };
+  byId('drawbtn').onclick = () => socket.emit('drawOffer');
+  byId('drawyes').onclick = () => socket.emit('drawReply', true);
+  byId('drawno').onclick = () => socket.emit('drawReply', false);
+  byId('rematch').onclick = () => socket.emit('rematch');
+  byId('vacate').onclick = () => socket.emit('vacate');
+  byId('leave').onclick = leaveRoom;
+  byId('toMenu').onclick = leaveRoom;
+</script>
+</body>
+</html>
